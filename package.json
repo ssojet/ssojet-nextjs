@@ -1,6 +1,6 @@
 {
   "name": "@ssojet/nextjs",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "SSOJet login for the Next.js App Router: route handlers, server helpers and a proxy guard. Built on @ssojet/server-js.",
   "keywords": [
     "nextjs",
