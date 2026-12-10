@@ -1,0 +1,9 @@
+# @ssojet/nextjs
+
+> SSOJet login for the Next.js App Router. Thin adapter over @ssojet/server-js.
+
+- Routes: GET /auth/login, /auth/callback, /auth/logout, /auth/session (mount with `export const { GET } = handleAuth()` in app/auth/[...ssojet]/route.ts)
+- Server helpers: getUser, getSession, requireUser, getAccessToken, withAuth, claimEquals, claimIncludes
+- Proxy (Next.js 16 proxy.ts, Next.js 15 middleware.ts): ssojetProxy from "@ssojet/nextjs/proxy"
+- Env: SSOJET_DOMAIN, SSOJET_CLIENT_ID, SSOJET_CLIENT_SECRET, SSOJET_SESSION_ENCRYPTION_KEY, APP_BASE_URL
+- Docs: README.md, EXAMPLES.md

@@ -1,0 +1,149 @@
+# Examples
+
+All examples assume the [Quick Start](./README.md#quick-start) is done.
+
+- [Show the user in a Server Component](#show-the-user-in-a-server-component)
+- [Protect a page](#protect-a-page)
+- [Protect an API route](#protect-an-api-route)
+- [Role-based access with claims](#role-based-access-with-claims)
+- [Call an API with the access token](#call-an-api-with-the-access-token)
+- [Sign-in and sign-out links](#sign-in-and-sign-out-links)
+- [Check the session from the browser](#check-the-session-from-the-browser)
+- [Pass extra parameters to the identity provider](#pass-extra-parameters-to-the-identity-provider)
+- [Explicit configuration](#explicit-configuration)
+- [Rotate session keys](#rotate-session-keys)
+
+## Show the user in a Server Component
+
+```tsx
+import { getUser } from '@ssojet/nextjs'
+
+export default async function Header() {
+  const user = await getUser()
+  return user ? <span>{String(user.email)}</span> : <a href="/auth/login">Sign in</a>
+}
+```
+
+`getUser()` reads cookies, so the page is rendered per request.
+
+## Protect a page
+
+```tsx
+import { requireUser } from '@ssojet/nextjs'
+
+export default async function Billing() {
+  const user = await requireUser({ returnTo: '/billing' })
+  return <p>Signed in as {user.sub}</p>
+}
+```
+
+Signed-out visitors go to `/auth/login?returnTo=%2Fbilling` and come back after login.
+
+## Protect an API route
+
+```ts
+// app/api/me/route.ts
+import { withAuth } from '@ssojet/nextjs'
+
+export const GET = withAuth(async (_request, _context, { user }) => {
+  return Response.json({ sub: user.sub })
+})
+```
+
+Signed out gives `401 {"error":"unauthorized"}`.
+
+## Role-based access with claims
+
+```ts
+import { claimIncludes, withAuth } from '@ssojet/nextjs'
+
+export const DELETE = withAuth(
+  async () => new Response(null, { status: 204 }),
+  { authorize: (user) => claimIncludes(user, 'groups', 'admin') },
+)
+```
+
+Failing `authorize` gives `403 {"error":"forbidden"}`. The same `authorize` option exists on `ssojetProxy()`:
+
+```ts
+export const proxy = ssojetProxy({
+  authorize: (user) => claimEquals(user, 'role', 'staff'),
+})
+```
+
+Claim names depend on what your identity provider sends.
+
+## Call an API with the access token
+
+```ts
+// app/api/orders/route.ts
+import { getAccessToken, withAuth } from '@ssojet/nextjs'
+
+export const GET = withAuth(async () => {
+  const token = await getAccessToken() // refreshes and rewrites the cookie when needed
+  const res = await fetch('https://api.example.com/orders', {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  return new Response(res.body, { status: res.status })
+})
+```
+
+Request the `offline_access` scope (it is in the default scope) so a refresh token is available.
+
+## Sign-in and sign-out links
+
+```tsx
+<a href="/auth/login?returnTo=/dashboard">Sign in</a>
+<a href="/auth/logout?returnTo=/">Sign out</a>
+```
+
+Use plain `<a>` tags, not `next/link`: these routes redirect to another origin.
+`returnTo` must be a path on your own site; anything else becomes `/`.
+
+## Check the session from the browser
+
+```ts
+const res = await fetch('/auth/session', { credentials: 'include' })
+const { isAuthenticated, user } = await res.json()
+```
+
+This is the endpoint [`@ssojet/react`](https://github.com/ssojet/ssojet-react) uses.
+
+## Pass extra parameters to the identity provider
+
+Static parameters for every login:
+
+```ts
+export const { GET } = handleAuth({ authorizationParams: { prompt: 'login' } })
+```
+
+Let `/auth/login?login_hint=...` through (only allow-listed names are forwarded):
+
+```ts
+export const { GET } = handleAuth({ forwardLoginParams: ['login_hint'] })
+```
+
+Parameters that would override OIDC basics (`redirect_uri`, `scope`, `state`...) are rejected by server-js.
+
+## Explicit configuration
+
+```ts
+const options = {
+  domain: 'acme.auth.ssojet.com',
+  clientId: process.env.SSOJET_CLIENT_ID,
+  clientSecret: process.env.SSOJET_CLIENT_SECRET,
+  appBaseUrl: 'https://app.acme.com',
+  sessionSecrets: [process.env.SESSION_KEY!],
+}
+export const { GET } = handleAuth(options)
+```
+
+Pass the same options to `ssojetProxy()` and the helpers. The options must be identical everywhere.
+
+## Rotate session keys
+
+Put the new key first and keep the old one until old sessions have expired:
+
+```ts
+sessionSecrets: [process.env.NEW_KEY!, process.env.OLD_KEY!]
+```

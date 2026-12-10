@@ -1,0 +1,267 @@
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://ssojet.com/images/logo-white.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://ssojet.com/images/logo-black.png">
+    <img alt="SSOJet" src="https://ssojet.com/images/logo-black.png" width="220">
+  </picture>
+
+# @ssojet/nextjs
+
+**SSOJet login for the Next.js App Router**
+
+Add enterprise SSO (OpenID Connect) to a Next.js app: route handlers, Server Component helpers and a proxy guard.
+
+<p>
+  <a href="https://www.npmjs.com/package/@ssojet/nextjs"><img src="https://img.shields.io/npm/v/%40ssojet%2Fnextjs" alt="Release"></a>
+  <a href="https://www.npmjs.com/package/@ssojet/nextjs"><img src="https://img.shields.io/npm/dm/%40ssojet%2Fnextjs" alt="Downloads"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+</p>
+
+<a href="https://ssojet.com/docs">Documentation</a> -
+<a href="#features">Features</a> -
+<a href="#quick-start">Getting Started</a> -
+<a href="#api-reference">API Reference</a> -
+<a href="#reporting-issues">Feedback</a>
+</div>
+
+---
+
+`@ssojet/nextjs` is a thin Next.js adapter over
+[`@ssojet/server-js`](https://github.com/ssojet/ssojet-server-js), the SSOJet
+OpenID Connect engine. It does not contain any login logic of its own and it
+never imports a management SDK.
+
+## Features
+
+- The four standard routes: `/auth/login`, `/auth/callback`, `/auth/logout`, `/auth/session`
+- Authorization code flow with PKCE, `state` and `nonce`, ID token verification (all in server-js)
+- Encrypted, `HttpOnly` cookie session. No tokens ever reach the browser
+- `getUser()`, `getSession()`, `requireUser()`, `getAccessToken()` for Server Components, Route Handlers and Server Actions
+- `ssojetProxy()` to gate pages (`proxy.ts` on Next.js 16, `middleware.ts` on 15), Edge-safe
+- `withAuth()` for API route handlers (401 and 403 JSON), plus `claimEquals()` and `claimIncludes()`
+- Open-redirect protection on `returnTo`, enforced by server-js
+- ESM and CJS builds, strict TypeScript types
+- `/auth/session` follows the contract shared by every SSOJet adapter, so [`@ssojet/react`](https://github.com/ssojet/ssojet-react) works unchanged
+
+## Why SSOJet?
+
+Enterprise customers want to sign in with their own identity provider (Okta,
+Microsoft Entra ID, Google Workspace, OneLogin...). SSOJet brokers SAML and OIDC for
+you. This package is the shortest path from `npx create-next-app` to a working login.
+
+### How is this different from `@ssojet/ssokit-next`?
+
+| | `@ssojet/nextjs` (this package) | `@ssojet/ssokit-next` |
+|---|---|---|
+| Purpose | Log your users in | Team management UI helpers (members, invites, roles, SCIM webhooks) |
+| Built on | `@ssojet/server-js` (OIDC login) | SSOKit and the SSOJet management APIs |
+| Use it when | You need "Log in with SSO" and a session | You need to build team management screens |
+
+They solve different problems and do not depend on each other.
+
+## Requirements
+
+| | Supported |
+|---|---|
+| Next.js | 15.x and 16.x (App Router) |
+| Node.js | 20.9 or newer (the minimum of Next.js itself) |
+| Runtime | Node.js, and Edge for `ssojetProxy()` |
+
+Tested against Next.js 16.5 and 15.5. Next.js 13 and 14 are not supported.
+
+## Quick Start
+
+```bash
+npm install @ssojet/nextjs
+```
+
+Create `.env.local`:
+
+```bash
+SSOJET_DOMAIN=your-tenant.auth.ssojet.com
+SSOJET_CLIENT_ID=your-client-id
+SSOJET_CLIENT_SECRET=your-client-secret
+SSOJET_SESSION_ENCRYPTION_KEY=   # openssl rand -base64 32
+APP_BASE_URL=http://localhost:3000
+```
+
+Register `${APP_BASE_URL}/auth/callback` as an allowed callback URL in your SSOJet dashboard.
+
+**1. Mount the routes** in `app/auth/[...ssojet]/route.ts`:
+
+```ts
+import { handleAuth } from '@ssojet/nextjs'
+
+export const { GET } = handleAuth()
+```
+
+**2. Guard pages** with the proxy. On Next.js 16 create `proxy.ts` in the project root:
+
+```ts
+import { ssojetProxy } from '@ssojet/nextjs/proxy'
+
+export const proxy = ssojetProxy({ publicPaths: ['/'] })
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+}
+```
+
+On Next.js 15 the file is `middleware.ts` and the export is named `middleware` (see [Next.js 15](#nextjs-15)).
+
+**3. Read the user** in a Server Component:
+
+```tsx
+import { requireUser } from '@ssojet/nextjs'
+
+export default async function Dashboard() {
+  const user = await requireUser({ returnTo: '/dashboard' })
+  return <h1>Hello {String(user.name ?? user.sub)}</h1>
+}
+```
+
+Visit `/auth/login` to sign in and `/auth/logout` to sign out. More recipes are in [EXAMPLES.md](./EXAMPLES.md).
+
+## How it works
+
+```
+Browser -> /auth/login -> SSOJet (your IdP) -> /auth/callback -> encrypted cookie -> your pages
+```
+
+1. `GET /auth/login?returnTo=/x` stores a short-lived signed transaction cookie and redirects to SSOJet.
+2. SSOJet redirects to `/auth/callback`. The code is exchanged, the ID token verified, and the session sealed into an `HttpOnly` cookie.
+3. Pages read the session from the cookie. Cookies are `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` whenever `APP_BASE_URL` is https.
+
+## API Reference
+
+### Main entry: `@ssojet/nextjs`
+
+| Export | Description |
+|---|---|
+| `handleAuth(options?)` | Returns `{ GET }` serving the four `/auth/*` routes |
+| `getUser(options?)` | Verified user claims or `null` (Server Components, Route Handlers, Server Actions) |
+| `getSession(options?)` | Full session or `null`. Contains tokens: keep it on the server |
+| `requireUser({ returnTo? })` | User, or redirect to `/auth/login` |
+| `getAccessToken(options?)` | Valid access token, refreshed when needed (see below) |
+| `withAuth(handler, { authorize? })` | Wrap a Route Handler: 401 when signed out, 403 when `authorize` returns false |
+| `claimEquals(user, claim, value)` | True when the claim equals the value |
+| `claimIncludes(user, claim, ...values)` | True when an array (or space-separated) claim has all values |
+| `ConfigError`, `CallbackError`, `SessionError`, `TokenError`, `SSOJetError` | Error classes re-exported from server-js |
+
+### Proxy entry: `@ssojet/nextjs/proxy`
+
+| Export | Description |
+|---|---|
+| `ssojetProxy({ publicPaths?, authorize? })` | Redirect signed-out browsers to login, answer 401 JSON to API clients, 403 when `authorize` returns false |
+
+The proxy is **fail closed**: every path it runs on needs a session, except the four
+`/auth/*` routes and your `publicPaths`. A string path matches itself and its
+children; a `RegExp` is tested against the pathname.
+
+### Options
+
+All functions take the same optional options. Anything omitted comes from the environment.
+
+| Option | Environment variable |
+|---|---|
+| `domain` | `SSOJET_DOMAIN` |
+| `clientId` | `SSOJET_CLIENT_ID` |
+| `clientSecret` | `SSOJET_CLIENT_SECRET` |
+| `appBaseUrl` | `APP_BASE_URL` |
+| `sessionSecrets` (array, first encrypts, all decrypt) | `SSOJET_SESSION_ENCRYPTION_KEY` |
+| `scope`, `authorizationParams`, `clockToleranceSec`, `sessionTtlSec` | none |
+| `forwardLoginParams` (array of `/auth/login` query params copied to the IdP, default none) | none |
+
+### `GET /auth/session`
+
+Always `200`, always JSON, never cached. It never contains tokens.
+
+```json
+{ "isAuthenticated": true,
+  "user": { "sub": "...", "email": "...", "name": "...", "claims": {} },
+  "expiresAt": 1730000000 }
+```
+
+```json
+{ "isAuthenticated": false, "user": null }
+```
+
+`email` and `name` are `null` when the ID token has none. `claims` holds the verified ID
+token claims except protocol ones (`iss`, `aud`, `exp`, `iat`, `nbf`, `nonce`, `at_hash`,
+`c_hash`, `jti`). `expiresAt` is the access token expiry in Unix seconds.
+An invalid, expired, tampered or other-tenant cookie is reported as signed out.
+
+### Access tokens
+
+`getAccessToken()` refreshes an expiring token and rewrites the session cookie. Next.js
+only allows writing cookies in Route Handlers and Server Actions, so call it from there.
+In a Server Component a refresh cannot be saved, and the function throws a `TokenError`
+rather than silently dropping a rotated refresh token.
+
+## Next.js 15
+
+Same code, different file name. Create `middleware.ts` and export it as `middleware`:
+
+```ts
+import { ssojetProxy } from '@ssojet/nextjs/proxy'
+
+export const middleware = ssojetProxy({ publicPaths: ['/'] })
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] }
+```
+
+Next.js 16 renamed `middleware` to `proxy` (the old name is deprecated) and `proxy`
+always runs on the Node.js runtime. `ssojetProxy()` uses only Web APIs, so it works in both.
+
+## Security notes
+
+- Do not rely on the proxy alone. Call `requireUser()` (or `withAuth()`) wherever private data is read. Next.js has had middleware bypass vulnerabilities in the past.
+- `/auth/logout` is a `GET` (the shared contract), so a third-party page can sign a user out. Nothing else is exposed.
+- IdP error text from the callback is never echoed back.
+- Never expose `getSession()` output to Client Components: it contains tokens.
+- `basePath` and i18n path prefixes are not supported yet: the routes must live at `/auth/*`.
+
+## Logout
+
+SSOJet does not advertise an `end_session_endpoint` today, so `/auth/logout` clears the
+cookies and redirects to `returnTo`; the SSOJet session survives. Once SSOJet adds the
+endpoint, full RP-initiated logout starts working with no change here.
+
+## Per-customer login
+
+Starting login for one specific customer (tenant, connection or domain hint) is **not
+implemented**: the parameter name has not been confirmed. You can already pass any
+parameter SSOJet accepts through `authorizationParams`, or allow-list `/auth/login`
+query parameters with `forwardLoginParams`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Missing SSOJet configuration: ...` | Set the named environment variables or pass options |
+| Callback returns `{"error":"authentication_failed"}` | Cookies blocked, login expired, or wrong callback URL. Check `${APP_BASE_URL}/auth/callback` is registered |
+| Session cookie missing on http | Expected for `Secure`: use `http://localhost` or https |
+| Redirect loops | Exclude `/_next/*` and static files in the proxy `matcher` |
+| `getAccessToken` throws in a Server Component | Call it from a Route Handler or Server Action |
+
+## Related SDKs
+
+[`@ssojet/server-js`](https://github.com/ssojet/ssojet-server-js) (core),
+[`@ssojet/hono`](https://github.com/ssojet/ssojet-hono),
+[`@ssojet/react`](https://github.com/ssojet/ssojet-react).
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md). Releases are automated with release-please.
+
+## Reporting issues
+
+Open an issue at <https://github.com/ssojet/ssojet-nextjs/issues>. For security problems
+see [SECURITY.md](./SECURITY.md) and do not file a public issue.
+
+## Vulnerability Reporting
+
+Please follow [SECURITY.md](./SECURITY.md).
+
+## License
+
+MIT
