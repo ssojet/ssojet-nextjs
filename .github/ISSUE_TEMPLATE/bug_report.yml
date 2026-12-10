@@ -1,0 +1,25 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: "@ssojet/nextjs version"
+    validations: { required: true }
+  - type: input
+    id: next
+    attributes:
+      label: Next.js and Node.js versions
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Do not paste secrets, tokens or cookies.
+    validations: { required: true }

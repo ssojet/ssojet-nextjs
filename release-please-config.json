@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "593128e1a5282bbebc60773bb41cc3b18656b3eb",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "@ssojet/nextjs",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": false
+    }
+  }
+}
