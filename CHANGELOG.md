@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/ssojet/ssojet-nextjs/compare/nextjs-v0.1.0...nextjs-v0.1.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** require @ssojet/server-js 0.3.0 ([f1a49ea](https://github.com/ssojet/ssojet-nextjs/commit/f1a49ead0bd9cc5308d2b6f83222f000731b2ba3))
+* **deps:** require @ssojet/server-js 0.3.0 ([22a1b3f](https://github.com/ssojet/ssojet-nextjs/commit/22a1b3fa2fbc5d4ade03dea44dc8227071f25db7))
+
 ## 0.1.0 (2026-12-15)
 
 
