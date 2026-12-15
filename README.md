@@ -245,10 +245,32 @@ endpoint, full RP-initiated logout starts working with no change here.
 
 ## Per-customer login
 
-Starting login for one specific customer (tenant, connection or domain hint) is **not
-implemented**: the parameter name has not been confirmed. You can already pass any
-parameter SSOJet accepts through `authorizationParams`, or allow-list `/auth/login`
-query parameters with `forwardLoginParams`.
+SSOJet's authorize endpoint routes a login with two parameters:
+
+- `connection_id` sends the user straight to one connection (one customer's identity provider).
+- `login_hint` takes the user's email and routes to the organization that owns its domain.
+
+`/auth/login` forwards no query parameters unless you allow-list them with
+`forwardLoginParams`:
+
+```ts
+// app/auth/[...ssojet]/route.ts
+import { handleAuth } from '@ssojet/nextjs'
+
+export const { GET } = handleAuth({ forwardLoginParams: ['connection_id', 'login_hint'] })
+```
+
+Then link to login with either one:
+
+```tsx
+<a href="/auth/login?login_hint=ada%40acme.com&returnTo=/dashboard">Continue with SSO</a>
+<a href="/auth/login?connection_id=YOUR_CONNECTION_ID">Sign in with Acme</a>
+```
+
+This is also what `login({ connectionId, loginHint })` in
+[`@ssojet/react`](https://github.com/ssojet/ssojet-react) sends. Only list parameters
+you are happy for any visitor to set. To pin a value for every login instead, use
+`authorizationParams`, for example `handleAuth({ authorizationParams: { connection_id: '...' } })`.
 
 ## Troubleshooting
 

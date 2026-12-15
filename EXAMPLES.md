@@ -138,10 +138,12 @@ Static parameters for every login:
 export const { GET } = handleAuth({ authorizationParams: { prompt: 'login' } })
 ```
 
-Let `/auth/login?login_hint=...` through (only allow-listed names are forwarded):
+Let `/auth/login?login_hint=...` and `?connection_id=...` through (only allow-listed names
+are forwarded). `login_hint` routes to the organization that owns the email's domain;
+`connection_id` goes straight to one connection:
 
 ```ts
-export const { GET } = handleAuth({ forwardLoginParams: ['login_hint'] })
+export const { GET } = handleAuth({ forwardLoginParams: ['connection_id', 'login_hint'] })
 ```
 
 Parameters that would override OIDC basics (`redirect_uri`, `scope`, `state`...) are rejected by server-js.
