@@ -17,21 +17,42 @@ All examples assume the [Quick Start](./README.md#quick-start) is done.
 
 ```tsx
 import { getUser } from '@ssojet/nextjs'
+import { Suspense } from 'react'
 
-export default async function Header() {
+export default function Page() {
+  return (
+    <Suspense fallback={<span>…</span>}>
+      <Header />
+    </Suspense>
+  )
+}
+
+async function Header() {
   const user = await getUser()
   return user ? <span>{String(user.email)}</span> : <a href="/auth/login">Sign in</a>
 }
 ```
 
-`getUser()` reads cookies, so the page is rendered per request.
+`getUser()` reads cookies, so this part of the page is rendered per request. Keep the
+`<Suspense>` boundary when `cacheComponents` is on (the default in new Next.js 16 apps):
+without it `next build` fails. Without `cacheComponents` you can await `getUser()` directly
+in the page.
 
 ## Protect a page
 
 ```tsx
 import { requireUser } from '@ssojet/nextjs'
+import { Suspense } from 'react'
 
-export default async function Billing() {
+export default function Billing() {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <Account />
+    </Suspense>
+  )
+}
+
+async function Account() {
   const user = await requireUser({ returnTo: '/billing' })
   return <p>Signed in as {user.sub}</p>
 }

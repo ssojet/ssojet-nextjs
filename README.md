@@ -109,16 +109,33 @@ export const config = {
 
 On Next.js 15 the file is `middleware.ts` and the export is named `middleware` (see [Next.js 15](#nextjs-15)).
 
-**3. Read the user** in a Server Component:
+**3. Read the user** in a Server Component, inside `<Suspense>`:
 
 ```tsx
+// app/dashboard/page.tsx
 import { requireUser } from '@ssojet/nextjs'
+import { Suspense } from 'react'
 
-export default async function Dashboard() {
+export default function Dashboard() {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <Greeting />
+    </Suspense>
+  )
+}
+
+async function Greeting() {
   const user = await requireUser({ returnTo: '/dashboard' })
   return <h1>Hello {String(user.name ?? user.sub)}</h1>
 }
 ```
+
+`getUser()` and `requireUser()` read the request's cookies, so that part of the page renders
+per request. With `cacheComponents: true` in `next.config.ts` (the default in new
+`create-next-app` projects on Next.js 16), reading request data outside a `<Suspense>`
+boundary fails `next build` with "Next.js encountered uncached or runtime data during
+prerendering". The boundary lets the rest of the page stay static. Without
+`cacheComponents` you can call the helpers directly in the page component.
 
 Visit `/auth/login` to sign in and `/auth/logout` to sign out. More recipes are in [EXAMPLES.md](./EXAMPLES.md).
 
