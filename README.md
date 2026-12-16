@@ -92,7 +92,7 @@ Register `${APP_BASE_URL}/auth/callback` as an allowed callback URL in your SSOJ
 ```ts
 import { handleAuth } from '@ssojet/nextjs'
 
-export const { GET } = handleAuth()
+export const { GET, POST } = handleAuth()
 ```
 
 **2. Guard pages** with the proxy. On Next.js 16 create `proxy.ts` in the project root:
@@ -137,7 +137,7 @@ boundary fails `next build` with "Next.js encountered uncached or runtime data d
 prerendering". The boundary lets the rest of the page stay static. Without
 `cacheComponents` you can call the helpers directly in the page component.
 
-Visit `/auth/login` to sign in and `/auth/logout` to sign out. More recipes are in [EXAMPLES.md](./EXAMPLES.md).
+Visit `/auth/login` to sign in. Sign out with a POST form to `/auth/logout` (see [Logout](#logout)). More recipes are in [EXAMPLES.md](./EXAMPLES.md).
 
 ## How it works
 
@@ -188,6 +188,7 @@ All functions take the same optional options. Anything omitted comes from the en
 | `sessionSecrets` (array, first encrypts, all decrypt) | `SSOJET_SESSION_ENCRYPTION_KEY` |
 | `scope`, `authorizationParams`, `clockToleranceSec`, `sessionTtlSec` | none |
 | `forwardLoginParams` (array of `/auth/login` query params copied to the IdP, default none) | none |
+| `logout` (`{ allowGet?: boolean, warnOnGet?: boolean }`, both default `true`; read by `handleAuth()`, see [Logout](#logout)) | none |
 
 ### `GET /auth/session`
 
@@ -232,7 +233,7 @@ always runs on the Node.js runtime. `ssojetProxy()` uses only Web APIs, so it wo
 ## Security notes
 
 - Do not rely on the proxy alone. Call `requireUser()` (or `withAuth()`) wherever private data is read. Next.js has had middleware bypass vulnerabilities in the past.
-- `/auth/logout` is a `GET` (the shared contract), so a third-party page can sign a user out. Nothing else is exposed.
+- `POST /auth/logout` accepts same-origin requests only (see [Logout](#logout)). The deprecated `GET /auth/logout` is still on by default, and any third-party page can sign a user out through it; turn it off with `logout: { allowGet: false }`.
 - IdP error text from the callback is never echoed back.
 - Never expose `getSession()` output to Client Components: it contains tokens.
 - `basePath` and i18n path prefixes are not supported yet: the routes must live at `/auth/*`.
@@ -242,6 +243,68 @@ always runs on the Node.js runtime. `ssojetProxy()` uses only Web APIs, so it wo
 SSOJet does not advertise an `end_session_endpoint` today, so `/auth/logout` clears the
 cookies and redirects to `returnTo`; the SSOJet session survives. Once SSOJet adds the
 endpoint, full RP-initiated logout starts working with no change here.
+
+Export `POST` from the route file (`export const { GET, POST } = handleAuth()`) and
+sign out with a plain HTML form. No server action or client JavaScript is needed:
+
+```tsx
+<form method="post" action="/auth/logout">
+  <input type="hidden" name="returnTo" value="/goodbye" />
+  <button type="submit">Sign out</button>
+</form>
+```
+
+`POST /auth/logout` answers `303 See Other` with the same redirect the GET route gives.
+`returnTo` is read from the form field, else from the query string, and goes through the
+same open-redirect check as login. Form bodies over 4 KB are refused with `413`.
+
+**Cross-site request protection.** The POST route only accepts requests from your own
+origin, using standard origin verification (OWASP CSRF Prevention Cheat Sheet, "Fetch
+Metadata" and "Verifying Origin With Standard Headers"):
+
+1. `Sec-Fetch-Site: same-origin` or `none` is accepted; any other value is refused.
+2. Without it, `Origin` must equal the origin of `APP_BASE_URL`.
+3. With neither header, `Referer` must be on the origin of `APP_BASE_URL`.
+4. Otherwise the answer is `403` and the session is left alone.
+
+No CSRF token is needed: browsers set these headers and page scripts cannot forge them.
+`APP_BASE_URL` must be the public URL users see.
+
+### GET logout is deprecated
+
+`GET /auth/logout` still works exactly as before, so existing `<a href="/auth/logout">`
+links keep working. It is deprecated because any other site can sign your users out with
+it (for example with an `<img>` tag). The first GET logout in a process prints one
+`console.warn`.
+
+```ts
+// app/auth/[...ssojet]/route.ts
+export const { GET, POST } = handleAuth({
+  logout: {
+    allowGet: false, // GET /auth/logout answers 405 with `Allow: POST`
+    // warnOnGet: false, // or keep GET and silence the warning
+  },
+})
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `logout.allowGet` | `true` | Serve `GET /auth/logout`. When `false`, GET answers `405` with `Allow: POST`. |
+| `logout.warnOnGet` | `true` | Print the one-time deprecation warning when GET is used. |
+
+**Migrating.**
+
+1. Change the route file to `export const { GET, POST } = handleAuth()`. A route file that
+   only exports `GET` keeps working as before, but Next.js answers `405` to the POST form.
+2. Replace logout links with the form above.
+3. Set `logout: { allowGet: false }`. The next major version will default `allowGet` to `false`.
+
+A deprecated link looks like this and keeps working until then:
+
+```tsx
+{/* Deprecated: works while logout.allowGet is true (the default in 0.x). */}
+<a href="/auth/logout">Sign out</a>
+```
 
 ## Per-customer login
 
@@ -257,7 +320,7 @@ SSOJet's authorize endpoint routes a login with two parameters:
 // app/auth/[...ssojet]/route.ts
 import { handleAuth } from '@ssojet/nextjs'
 
-export const { GET } = handleAuth({ forwardLoginParams: ['connection_id', 'login_hint'] })
+export const { GET, POST } = handleAuth({ forwardLoginParams: ['connection_id', 'login_hint'] })
 ```
 
 Then link to login with either one:
