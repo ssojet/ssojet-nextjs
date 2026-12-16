@@ -25,6 +25,28 @@ export interface SSOJetOptions {
   forwardLoginParams?: string[]
   clockToleranceSec?: number
   sessionTtlSec?: number
+  /** How `/auth/logout` may be called. Read by `handleAuth()`. See {@link LogoutOptions}. */
+  logout?: LogoutOptions
+}
+
+/**
+ * Options for `/auth/logout`. `POST /auth/logout` (the `POST` export of
+ * `handleAuth()`) is always served and only accepts same-origin requests.
+ */
+export interface LogoutOptions {
+  /**
+   * Serve `GET /auth/logout` as well. Defaults to `true` so existing logout
+   * links keep working. A GET logout can be triggered by another site (for
+   * example with an `<img>` tag), so set this to `false` once the app logs out
+   * with a POST form; GET then answers `405` with `Allow: POST`.
+   * The next major version will default this to `false`.
+   */
+  allowGet?: boolean
+  /**
+   * Print a one-time deprecation warning (per process) the first time
+   * `GET /auth/logout` is used. Defaults to `true`. Set `false` to silence it.
+   */
+  warnOnGet?: boolean
 }
 
 /** Shape returned by `GET /auth/session` for a signed-in user. */
