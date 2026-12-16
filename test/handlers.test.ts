@@ -365,8 +365,8 @@ describe('routing', () => {
     expect((await GET(req('/'))).status).toBe(404)
   })
 
-  it('exports GET only', () => {
-    expect(Object.keys(handleAuth(TEST_OPTIONS))).toEqual(['GET'])
+  it('exports GET and POST', () => {
+    expect(Object.keys(handleAuth(TEST_OPTIONS))).toEqual(['GET', 'POST'])
   })
 
   it('surfaces a ConfigError when configuration is missing', async () => {
