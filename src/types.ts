@@ -31,7 +31,8 @@ export interface SSOJetOptions {
 
 /**
  * Options for `/auth/logout`. `POST /auth/logout` (the `POST` export of
- * `handleAuth()`) is always served and only accepts same-origin requests.
+ * `handleAuth()`) is always served and only accepts requests from the app's own origin or
+ * `trustedOrigins`.
  */
 export interface LogoutOptions {
   /**
@@ -47,6 +48,15 @@ export interface LogoutOptions {
    * `GET /auth/logout` is used. Defaults to `true`. Set `false` to silence it.
    */
   warnOnGet?: boolean
+  /**
+   * Extra origins, besides the app's own (`appBaseUrl`), allowed to send
+   * `POST /auth/logout`. Use it for a single-page app served from another
+   * origin, such as `https://app.example.com`. Each entry must be exactly an
+   * origin: `scheme://host[:port]`, no path or trailing slash, and https unless
+   * the host is `localhost`, `127.0.0.1` or `[::1]`. A bad entry throws
+   * `ConfigError` when `handleAuth()` is called. Matched exactly.
+   */
+  trustedOrigins?: string[]
 }
 
 /** Shape returned by `GET /auth/session` for a signed-in user. */

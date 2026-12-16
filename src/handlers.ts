@@ -15,9 +15,10 @@ import {
 } from './cookies.js'
 import {
   BodyTooLargeError,
+  isAllowedLogoutRequest,
   isFormContentType,
-  isSameOriginRequest,
   MAX_LOGOUT_BODY_BYTES,
+  parseTrustedOrigins,
   readLimitedBody,
   returnToFromForm,
   warnGetLogoutOnce,
@@ -137,13 +138,19 @@ async function logout(
 }
 
 /**
- * POST /auth/logout. Same-origin only (see logout.ts for the rules); a refused
+ * POST /auth/logout. Same-origin or a trusted origin only (see logout.ts for
+ * the rules); a refused
  * request gets 403 and its cookies are left untouched. `returnTo` comes from a
  * urlencoded form field, else the query string.
  */
-async function postLogout(client: SSOJetClient, request: Request, url: URL): Promise<Response> {
+async function postLogout(
+  client: SSOJetClient,
+  request: Request,
+  url: URL,
+  trusted: ReadonlySet<string>,
+): Promise<Response> {
   const appOrigin = new URL(client.config.appBaseUrl).origin
-  if (!isSameOriginRequest(request.headers, appOrigin)) {
+  if (!isAllowedLogoutRequest(request.headers, appOrigin, trusted)) {
     return json({ error: 'forbidden' }, 403)
   }
   let returnTo: string | undefined
@@ -185,6 +192,8 @@ export function handleAuth(options: SSOJetOptions = {}): {
 } {
   const allowGetLogout = options.logout?.allowGet ?? true
   const warnOnGetLogout = options.logout?.warnOnGet ?? true
+  // Validated now, so a bad entry fails at startup rather than on first logout.
+  const trustedOrigins = parseTrustedOrigins(options.logout?.trustedOrigins)
   return {
     GET: async (request: Request): Promise<Response> => {
       const client = getClient(options)
@@ -217,7 +226,7 @@ export function handleAuth(options: SSOJetOptions = {}): {
       const url = new URL(request.url)
       switch (authPath(url)) {
         case LOGOUT_PATH:
-          return postLogout(client, request, url)
+          return postLogout(client, request, url, trustedOrigins)
         case LOGIN_PATH:
         case CALLBACK_PATH:
         case SESSION_PATH:
