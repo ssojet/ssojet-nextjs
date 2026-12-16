@@ -188,7 +188,7 @@ All functions take the same optional options. Anything omitted comes from the en
 | `sessionSecrets` (array, first encrypts, all decrypt) | `SSOJET_SESSION_ENCRYPTION_KEY` |
 | `scope`, `authorizationParams`, `clockToleranceSec`, `sessionTtlSec` | none |
 | `forwardLoginParams` (array of `/auth/login` query params copied to the IdP, default none) | none |
-| `logout` (`{ allowGet?: boolean, warnOnGet?: boolean }`, both default `true`; read by `handleAuth()`, see [Logout](#logout)) | none |
+| `logout` (`{ allowGet?: boolean, warnOnGet?: boolean, trustedOrigins?: string[] }`, the booleans default `true`; read by `handleAuth()`, see [Logout](#logout)) | none |
 
 ### `GET /auth/session`
 
@@ -262,9 +262,11 @@ same open-redirect check as login. Form bodies over 4 KB are refused with `413`.
 origin, using standard origin verification (OWASP CSRF Prevention Cheat Sheet, "Fetch
 Metadata" and "Verifying Origin With Standard Headers"):
 
-1. `Sec-Fetch-Site: same-origin` or `none` is accepted; any other value is refused.
-2. Without it, `Origin` must equal the origin of `APP_BASE_URL`.
-3. With neither header, `Referer` must be on the origin of `APP_BASE_URL`.
+1. `Sec-Fetch-Site: same-origin` or `none` is accepted. Any other value (`same-site`,
+   `cross-site`) is accepted only when `Origin` is listed in `logout.trustedOrigins`.
+2. Without it, `Origin` must equal the origin of `APP_BASE_URL` or be listed in
+   `logout.trustedOrigins`.
+3. With neither header, `Referer` must be on one of those origins.
 4. Otherwise the answer is `403` and the session is left alone.
 
 No CSRF token is needed: browsers set these headers and page scripts cannot forge them.
@@ -291,6 +293,23 @@ export const { GET, POST } = handleAuth({
 |---|---|---|
 | `logout.allowGet` | `true` | Serve `GET /auth/logout`. When `false`, GET answers `405` with `Allow: POST`. |
 | `logout.warnOnGet` | `true` | Print the one-time deprecation warning when GET is used. |
+| `logout.trustedOrigins` | `[]` | Other origins allowed to `POST /auth/logout`, e.g. `['https://app.example.com']`. |
+
+**A single-page app on another origin.** If your front end is served from a different
+origin than this Next.js app (for example `https://app.example.com` calling
+`https://api.example.com`), list it so its POST logout is accepted once GET is off:
+
+```ts
+export const { GET, POST } = handleAuth({
+  logout: { allowGet: false, trustedOrigins: ['https://app.example.com'] },
+})
+```
+
+Each entry must be exactly an origin: `scheme://host[:port]`, no path, no trailing slash,
+and `https` unless the host is `localhost`, `127.0.0.1` or `[::1]`. Entries are compared
+exactly (lowercase host, no default port). A bad entry throws `ConfigError` when
+`handleAuth()` is called, so it fails at startup. List only origins you control: any page
+on a listed origin can sign your users out.
 
 **Migrating.**
 
