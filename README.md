@@ -188,7 +188,7 @@ All functions take the same optional options. Anything omitted comes from the en
 | `sessionSecrets` (array, first encrypts, all decrypt) | `SSOJET_SESSION_ENCRYPTION_KEY` |
 | `scope`, `authorizationParams`, `clockToleranceSec`, `sessionTtlSec` | none |
 | `forwardLoginParams` (array of `/auth/login` query params copied to the IdP, default none) | none |
-| `logout` (`{ allowGet?: boolean, warnOnGet?: boolean, trustedOrigins?: string[] }`, the booleans default `true`; read by `handleAuth()`, see [Logout](#logout)) | none |
+| `logout` (`{ allowGet?: boolean, warnOnGet?: boolean, trustedOrigins?: string[] }`, `allowGet` defaults to `true`, `warnOnGet` to `false`; read by `handleAuth()`, see [Logout](#logout)) | none |
 
 ### `GET /auth/session`
 
@@ -276,15 +276,16 @@ No CSRF token is needed: browsers set these headers and page scripts cannot forg
 
 `GET /auth/logout` still works exactly as before, so existing `<a href="/auth/logout">`
 links keep working. It is deprecated because any other site can sign your users out with
-it (for example with an `<img>` tag). The first GET logout in a process prints one
-`console.warn`.
+it (for example with an `<img>` tag). Set `logout: { warnOnGet: true }` to have the first
+GET logout in a process print one `console.warn` as a reminder to migrate. It is off by
+default, so your log output does not change.
 
 ```ts
 // app/auth/[...ssojet]/route.ts
 export const { GET, POST } = handleAuth({
   logout: {
     allowGet: false, // GET /auth/logout answers 405 with `Allow: POST`
-    // warnOnGet: false, // or keep GET and silence the warning
+    // warnOnGet: true, // or keep GET and print a one-time reminder
   },
 })
 ```
@@ -292,7 +293,7 @@ export const { GET, POST } = handleAuth({
 | Option | Default | Effect |
 |---|---|---|
 | `logout.allowGet` | `true` | Serve `GET /auth/logout`. When `false`, GET answers `405` with `Allow: POST`. |
-| `logout.warnOnGet` | `true` | Print the one-time deprecation warning when GET is used. |
+| `logout.warnOnGet` | `false` | Print a one-time deprecation warning when GET is used. |
 | `logout.trustedOrigins` | `[]` | Other origins allowed to `POST /auth/logout`, e.g. `['https://app.example.com']`. |
 
 **A single-page app on another origin.** If your front end is served from a different

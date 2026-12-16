@@ -191,7 +191,7 @@ export function handleAuth(options: SSOJetOptions = {}): {
   POST: (request: Request) => Promise<Response>
 } {
   const allowGetLogout = options.logout?.allowGet ?? true
-  const warnOnGetLogout = options.logout?.warnOnGet ?? true
+  const warnOnGetLogout = options.logout?.warnOnGet ?? false
   // Validated now, so a bad entry fails at startup rather than on first logout.
   const trustedOrigins = parseTrustedOrigins(options.logout?.trustedOrigins)
   return {

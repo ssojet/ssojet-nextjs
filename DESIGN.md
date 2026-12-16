@@ -55,7 +55,7 @@ Review the decisions below. Items under "Decisions needing user confirmation" we
 | H | CODEOWNERS owner | `@carter-williamss` (no team name was given; replace with an org team) |
 | I | SECURITY.md contact | GitHub private vulnerability reporting (must be enabled on the repo). No email invented |
 | J | Release PR token | Same as server-js: optional `RELEASE_PLEASE_TOKEN` secret; default token will not trigger CI on Release PRs |
-| K | `/auth/logout` accepts GET (shared contract) | `POST /auth/logout` added with same-origin verification (Sec-Fetch-Site, Origin, Referer). GET stays on by default and warns once; `logout.allowGet: false` turns it off; the next major defaults it to `false`. SSOJet has no `end_session_endpoint`, so logout is local only |
+| K | `/auth/logout` accepts GET (shared contract) | `POST /auth/logout` added with same-origin verification (Sec-Fetch-Site, Origin, Referer). GET stays on by default and is silent (`logout.warnOnGet: true` warns once); `logout.allowGet: false` turns it off; the next major defaults it to `false`. SSOJet has no `end_session_endpoint`, so logout is local only |
 | L | `basePath` / i18n prefixes | Unsupported (server-js fixes the callback at `/auth/callback`). Documented |
 | M | `ssokit` | Untouched, no dependency. README states the difference |
 

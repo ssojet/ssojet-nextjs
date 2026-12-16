@@ -329,7 +329,8 @@ describe('POST /auth/logout', () => {
   })
 
   it('does not print the GET deprecation warning', async () => {
-    await POST(post('/auth/logout', { origin: APP }))
+    const options = { ...TEST_OPTIONS, logout: { warnOnGet: true } }
+    await handleAuth(options).POST(post('/auth/logout', { origin: APP }))
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -418,12 +419,20 @@ describe('GET /auth/logout', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('warns once per process, with no user data', async () => {
+  it('prints nothing by default', async () => {
     const session = await completeLogin()
-    const { GET } = handleAuth(TEST_OPTIONS)
+    const res = await handleAuth(TEST_OPTIONS).GET(req('/auth/logout', session))
+    expect(res.status).toBe(302)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('warns once per process with warnOnGet: true, with no user data', async () => {
+    const options = { ...TEST_OPTIONS, logout: { warnOnGet: true } }
+    const session = await completeLogin()
+    const { GET } = handleAuth(options)
     await GET(req('/auth/logout?returnTo=%2Fsecret-path', session))
     await GET(req('/auth/logout'))
-    await handleAuth(TEST_OPTIONS).GET(req('/auth/logout'))
+    await handleAuth(options).GET(req('/auth/logout'))
     expect(warn).toHaveBeenCalledTimes(1)
     const message = String(warn.mock.calls[0]?.[0])
     expect(message).toContain('deprecated')
@@ -432,7 +441,7 @@ describe('GET /auth/logout', () => {
     expect(message).not.toContain('__ssojet_session')
   })
 
-  it('can be silenced with warnOnGet: false', async () => {
+  it('stays silent with warnOnGet: false', async () => {
     const res = await handleAuth({ ...TEST_OPTIONS, logout: { warnOnGet: false } }).GET(
       req('/auth/logout'),
     )
