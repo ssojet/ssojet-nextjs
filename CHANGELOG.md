@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/ssojet/ssojet-nextjs/compare/nextjs-v0.1.1...nextjs-v0.2.0) (2026-12-17)
+
+
+### Features
+
+* POST /auth/logout with an origin check; GET unchanged by default ([#7](https://github.com/ssojet/ssojet-nextjs/issues/7)) ([41479fc](https://github.com/ssojet/ssojet-nextjs/commit/41479fc27f186b8df2e1fdf446f85edf8b21da1c))
+
 ## [0.1.1](https://github.com/ssojet/ssojet-nextjs/compare/nextjs-v0.1.0...nextjs-v0.1.1) (2026-12-15)
 
 
