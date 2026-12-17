@@ -25,7 +25,7 @@ Review the decisions below. Items under "Decisions needing user confirmation" we
 | 4 | Same function for both conventions: `ssojetProxy()`. User exports it as `proxy` (16) or `middleware` (15) | Names differ per version; the logic does not. It only uses Web APIs, so it runs on Edge (15) and Node (16) |
 | 5 | Route handlers are plain Web `Request -> Response`, with hand-written `Set-Cookie` serialization | Testable without a Next runtime, works on Node and Edge, and avoids depending on `next/headers` cookie-write semantics in routes |
 | 6 | Server helpers use `await cookies()` from `next/headers` | The documented way to read cookies in Server Components |
-| 7 | `handleAuth()` returns `{ GET }`, mounted at `app/auth/[...ssojet]/route.ts` | One file serves all four routes. Unknown `/auth/*` paths get 404 JSON |
+| 7 | `handleAuth()` returns `{ GET, POST }`, mounted at `app/auth/[...ssojet]/route.ts` | One file serves all four routes. `POST` serves only `/auth/logout` (405 on the other routes). Unknown `/auth/*` paths get 404 JSON |
 | 8 | Cookie names, flags and chunking identical to `@ssojet/hono` (`__ssojet_session`, `__ssojet_tx`, HttpOnly, SameSite=Lax, Path=/, Secure on https, Max-Age 600 for transaction) | Cross-adapter parity |
 | 9 | Env var names identical to `@ssojet/hono` | Parity |
 | 10 | Config is options or env, memoized per resolved config | Same as hono |
@@ -55,7 +55,7 @@ Review the decisions below. Items under "Decisions needing user confirmation" we
 | H | CODEOWNERS owner | `@carter-williamss` (no team name was given; replace with an org team) |
 | I | SECURITY.md contact | GitHub private vulnerability reporting (must be enabled on the repo). No email invented |
 | J | Release PR token | Same as server-js: optional `RELEASE_PLEASE_TOKEN` secret; default token will not trigger CI on Release PRs |
-| K | `/auth/logout` accepts GET (shared contract) | Kept, documented as a limitation. SSOJet has no `end_session_endpoint`, so logout is local only |
+| K | `/auth/logout` accepts GET (shared contract) | `POST /auth/logout` added with same-origin verification (Sec-Fetch-Site, Origin, Referer). GET stays on by default and is silent (`logout.warnOnGet: true` warns once); `logout.allowGet: false` turns it off; the next major defaults it to `false`. SSOJet has no `end_session_endpoint`, so logout is local only |
 | L | `basePath` / i18n prefixes | Unsupported (server-js fixes the callback at `/auth/callback`). Documented |
 | M | `ssokit` | Untouched, no dependency. README states the difference |
 

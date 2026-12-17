@@ -25,6 +25,39 @@ export interface SSOJetOptions {
   forwardLoginParams?: string[]
   clockToleranceSec?: number
   sessionTtlSec?: number
+  /** How `/auth/logout` may be called. Read by `handleAuth()`. See {@link LogoutOptions}. */
+  logout?: LogoutOptions
+}
+
+/**
+ * Options for `/auth/logout`. `POST /auth/logout` (the `POST` export of
+ * `handleAuth()`) is always served and only accepts requests from the app's own origin or
+ * `trustedOrigins`.
+ */
+export interface LogoutOptions {
+  /**
+   * Serve `GET /auth/logout` as well. Defaults to `true` so existing logout
+   * links keep working. A GET logout can be triggered by another site (for
+   * example with an `<img>` tag), so set this to `false` once the app logs out
+   * with a POST form; GET then answers `405` with `Allow: POST`.
+   * The next major version will default this to `false`.
+   */
+  allowGet?: boolean
+  /**
+   * Print a one-time deprecation warning (per process) the first time
+   * `GET /auth/logout` is used. Defaults to `false`, so log output is
+   * unchanged for existing apps. Set `true` to be reminded to migrate.
+   */
+  warnOnGet?: boolean
+  /**
+   * Extra origins, besides the app's own (`appBaseUrl`), allowed to send
+   * `POST /auth/logout`. Use it for a single-page app served from another
+   * origin, such as `https://app.example.com`. Each entry must be exactly an
+   * origin: `scheme://host[:port]`, no path or trailing slash, and https unless
+   * the host is `localhost`, `127.0.0.1` or `[::1]`. A bad entry throws
+   * `ConfigError` when `handleAuth()` is called. Matched exactly.
+   */
+  trustedOrigins?: string[]
 }
 
 /** Shape returned by `GET /auth/session` for a signed-in user. */

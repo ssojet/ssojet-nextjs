@@ -2,7 +2,8 @@
 
 > SSOJet login for the Next.js App Router. Thin adapter over @ssojet/server-js.
 
-- Routes: GET /auth/login, /auth/callback, /auth/logout, /auth/session (mount with `export const { GET } = handleAuth()` in app/auth/[...ssojet]/route.ts)
+- Routes: GET /auth/login, /auth/callback, /auth/session; POST /auth/logout (same-origin only, 303). Mount with `export const { GET, POST } = handleAuth()` in app/auth/[...ssojet]/route.ts
+- Sign out with `<form method="post" action="/auth/logout"><button>Sign out</button></form>`. GET /auth/logout is deprecated, on by default, silent unless `logout: { warnOnGet: true }`; disable with `handleAuth({ logout: { allowGet: false } })`. POST logout accepts the app's own origin only; allow a front end on another origin with `logout: { trustedOrigins: ['https://app.example.com'] }` (exact origins, https unless localhost, validated at startup)
 - Server helpers: getUser, getSession, requireUser, getAccessToken, withAuth, claimEquals, claimIncludes
 - Proxy (Next.js 16 proxy.ts, Next.js 15 middleware.ts): ssojetProxy from "@ssojet/nextjs/proxy"
 - Env: SSOJET_DOMAIN, SSOJET_CLIENT_ID, SSOJET_CLIENT_SECRET, SSOJET_SESSION_ENCRYPTION_KEY, APP_BASE_URL

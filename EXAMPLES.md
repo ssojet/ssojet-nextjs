@@ -115,11 +115,24 @@ Request the `offline_access` scope (it is in the default scope) so a refresh tok
 
 ```tsx
 <a href="/auth/login?returnTo=/dashboard">Sign in</a>
-<a href="/auth/logout?returnTo=/">Sign out</a>
+<form method="post" action="/auth/logout">
+  <input type="hidden" name="returnTo" value="/" />
+  <button type="submit">Sign out</button>
+</form>
 ```
 
-Use plain `<a>` tags, not `next/link`: these routes redirect to another origin.
-`returnTo` must be a path on your own site; anything else becomes `/`.
+Use a plain `<a>` tag for sign-in, not `next/link`: the route redirects to another origin.
+Sign out with a POST form; the route file must export `POST`
+(`export const { GET, POST } = handleAuth()`). `returnTo` must be a path on your own
+site; anything else becomes `/`.
+
+The older sign-out link still works but is deprecated (any site can trigger it), and is
+refused once you set `logout: { allowGet: false }`:
+
+```tsx
+{/* Deprecated */}
+<a href="/auth/logout?returnTo=/">Sign out</a>
+```
 
 ## Check the session from the browser
 
@@ -135,7 +148,7 @@ This is the endpoint [`@ssojet/react`](https://github.com/ssojet/ssojet-react) u
 Static parameters for every login:
 
 ```ts
-export const { GET } = handleAuth({ authorizationParams: { prompt: 'login' } })
+export const { GET, POST } = handleAuth({ authorizationParams: { prompt: 'login' } })
 ```
 
 Let `/auth/login?login_hint=...` and `?connection_id=...` through (only allow-listed names
@@ -143,7 +156,7 @@ are forwarded). `login_hint` routes to the organization that owns the email's do
 `connection_id` goes straight to one connection:
 
 ```ts
-export const { GET } = handleAuth({ forwardLoginParams: ['connection_id', 'login_hint'] })
+export const { GET, POST } = handleAuth({ forwardLoginParams: ['connection_id', 'login_hint'] })
 ```
 
 Parameters that would override OIDC basics (`redirect_uri`, `scope`, `state`...) are rejected by server-js.
@@ -158,7 +171,7 @@ const options = {
   appBaseUrl: 'https://app.acme.com',
   sessionSecrets: [process.env.SESSION_KEY!],
 }
-export const { GET } = handleAuth(options)
+export const { GET, POST } = handleAuth(options)
 ```
 
 Pass the same options to `ssojetProxy()` and the helpers. The options must be identical everywhere.

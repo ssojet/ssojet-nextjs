@@ -13,6 +13,16 @@ import {
   readSessionCookie,
   readTransactionCookie,
 } from './cookies.js'
+import {
+  BodyTooLargeError,
+  isAllowedLogoutRequest,
+  isFormContentType,
+  MAX_LOGOUT_BODY_BYTES,
+  parseTrustedOrigins,
+  readLimitedBody,
+  returnToFromForm,
+  warnGetLogoutOnce,
+} from './logout.js'
 import type { SSOJetOptions } from './types.js'
 
 export const LOGIN_PATH = '/auth/login'
@@ -40,8 +50,8 @@ function json(data: unknown, status: number, cookies: CookieOp[] = []): Response
   )
 }
 
-function redirect(location: string, cookies: CookieOp[]): Response {
-  return respond(302, { Location: location }, cookies)
+function redirect(location: string, cookies: CookieOp[], status: 302 | 303 = 302): Response {
+  return respond(status, { Location: location }, cookies)
 }
 
 /** Validates the session cookie in a jar. Invalid, expired or foreign sessions are anonymous. */
@@ -107,16 +117,56 @@ function optional<K extends string>(key: K, value: string | null): { [P in K]?: 
   return value === null ? {} : ({ [key]: value } as { [P in K]?: string })
 }
 
-async function logout(client: SSOJetClient, request: Request, url: URL): Promise<Response> {
+async function logout(
+  client: SSOJetClient,
+  request: Request,
+  returnTo: string | null | undefined,
+  status: 302 | 303,
+): Promise<Response> {
   const jar = parseCookieHeader(request.headers.get('cookie'))
   const session = await sessionFromJar(client, jar)
-  const returnTo = url.searchParams.get('returnTo')
   const { redirectTo } = await client.logout({
     ...(returnTo ? { returnTo } : {}),
     ...(session?.idToken ? { idToken: session.idToken } : {}),
   })
   const secure = isSecure(client)
-  return redirect(redirectTo, [...planSessionClear(jar, secure), ...planTransactionClear(secure)])
+  return redirect(
+    redirectTo,
+    [...planSessionClear(jar, secure), ...planTransactionClear(secure)],
+    status,
+  )
+}
+
+/**
+ * POST /auth/logout. Same-origin or a trusted origin only (see logout.ts for
+ * the rules); a refused
+ * request gets 403 and its cookies are left untouched. `returnTo` comes from a
+ * urlencoded form field, else the query string.
+ */
+async function postLogout(
+  client: SSOJetClient,
+  request: Request,
+  url: URL,
+  trusted: ReadonlySet<string>,
+): Promise<Response> {
+  const appOrigin = new URL(client.config.appBaseUrl).origin
+  if (!isAllowedLogoutRequest(request.headers, appOrigin, trusted)) {
+    return json({ error: 'forbidden' }, 403)
+  }
+  let returnTo: string | undefined
+  if (isFormContentType(request.headers.get('content-type'))) {
+    try {
+      returnTo = returnToFromForm(await readLimitedBody(request, MAX_LOGOUT_BODY_BYTES))
+    } catch (err) {
+      if (!(err instanceof BodyTooLargeError)) throw err
+      return json({ error: 'payload_too_large' }, 413)
+    }
+  }
+  return logout(client, request, returnTo ?? url.searchParams.get('returnTo'), 303)
+}
+
+function authPath(url: URL): string {
+  return url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname
 }
 
 async function session(client: SSOJetClient, request: Request): Promise<Response> {
@@ -130,26 +180,62 @@ async function session(client: SSOJetClient, request: Request): Promise<Response
  * ```ts
  * // app/auth/[...ssojet]/route.ts
  * import { handleAuth } from '@ssojet/nextjs'
- * export const { GET } = handleAuth()
+ * export const { GET, POST } = handleAuth()
  * ```
+ *
+ * `POST` serves the same-origin `POST /auth/logout`. `GET /auth/logout` is
+ * deprecated and stays on unless `logout.allowGet` is false.
  */
 export function handleAuth(options: SSOJetOptions = {}): {
   GET: (request: Request) => Promise<Response>
+  POST: (request: Request) => Promise<Response>
 } {
+  const allowGetLogout = options.logout?.allowGet ?? true
+  const warnOnGetLogout = options.logout?.warnOnGet ?? false
+  // Validated now, so a bad entry fails at startup rather than on first logout.
+  const trustedOrigins = parseTrustedOrigins(options.logout?.trustedOrigins)
   return {
     GET: async (request: Request): Promise<Response> => {
       const client = getClient(options)
       const url = new URL(request.url)
-      const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname
+      const path = authPath(url)
       switch (path) {
         case LOGIN_PATH:
           return login(client, url, options)
         case CALLBACK_PATH:
           return callback(client, request, url)
         case LOGOUT_PATH:
-          return logout(client, request, url)
+          if (!allowGetLogout) {
+            return respond(
+              405,
+              { Allow: 'POST', 'Content-Type': 'application/json' },
+              [],
+              JSON.stringify({ error: 'method_not_allowed' }),
+            )
+          }
+          if (warnOnGetLogout) warnGetLogoutOnce()
+          return logout(client, request, url.searchParams.get('returnTo'), 302)
         case SESSION_PATH:
           return session(client, request)
+        default:
+          return json({ error: 'not_found' }, 404)
+      }
+    },
+    POST: async (request: Request): Promise<Response> => {
+      const client = getClient(options)
+      const url = new URL(request.url)
+      switch (authPath(url)) {
+        case LOGOUT_PATH:
+          return postLogout(client, request, url, trustedOrigins)
+        case LOGIN_PATH:
+        case CALLBACK_PATH:
+        case SESSION_PATH:
+          return respond(
+            405,
+            { Allow: 'GET', 'Content-Type': 'application/json' },
+            [],
+            JSON.stringify({ error: 'method_not_allowed' }),
+          )
         default:
           return json({ error: 'not_found' }, 404)
       }
